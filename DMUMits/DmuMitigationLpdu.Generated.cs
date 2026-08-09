@@ -67,7 +67,7 @@ public static partial class DmuMitigationData
             ["P4_DEATH_BOLT_WAVE_01"] = M(sch: "Succor + Sacred Soil", sge: "Pneuma -> Zoe Eprog (after yellow debuff)"),
             ["P4_ULTIMA_UPSURGE_01"] = M(mt: "Reprisal + Party mit (Hol/Missionary)", sch: "Succor + Sacred Soil", sge: "Philosophia + Eprog + Kerachole", d1: "Feint", d4: "Addle"),
             ["P4_DEATH_BOLT_WAVE_02"] = M(mt: "Party mit (Shake)", sge: "Philosophia + Eprog + Kerachole"),
-            ["P4_ULTIMA_UPSURGE_02"] = M(ot: "Reprisal", sch: "Succor + Sacred Soil", sge: "Eprog + Kerachole", d2: "Feint"),
+            ["P5_ULTIMA_UPSURGE_01"] = M(ot: "Reprisal", sch: "Succor + Sacred Soil", sge: "Eprog + Kerachole", d2: "Feint"),
             ["P5_ULTIMA_REPEATER_01"] = M(mt: "Reprisal", ot: "Start with aggro! // Party Mit @ Smile quote (shake/veil can be used earlier)", whm: "Asylum + Temperance + Plenary Indulgence", ast: "Neutral Sect + Collective Unconscious", sch: "Spreadlo + Sacred Soil + Fey Illum", sge: "Eprog + Kerachole + Physis II // Haima MT", d3: "90s @ Smile quote"),
             ["P5_FELL_FORCES_01"] = M(mt: "120s + Shorts", ot: "Ramp + 90s + Shorts", whm: "Benison MT + Aquaveil OT", ast: "Celestial Intersection MT + Exalt OT", sch: "Succor(s) + Exped after 1st hit", sge: "Eprog(s) // Holos after 1st hit"),
             ["P5_CHAOTIC_FLOOD_01"] = M(ot: "Reprisal", whm: "Divine Caress", ast: "Sun Sign", sch: "Succor + Exped", sge: "Eprog + Holos"),
@@ -107,7 +107,7 @@ public static partial class DmuMitigationData
             ["P3_STRAY_FLAMES_TSUNAMI_02"] = "Addle",
             ["P3_SHOCKING_IMPACT_SHOCKWAVE_01"] = "Addle",
             ["P3_STOMP_A_MOLE_CASTBAR_01"] = "Addle",
-            ["P4_ULTIMA_UPSURGE_02"] = "Addle",
+            ["P5_ULTIMA_UPSURGE_01"] = "Addle",
             ["P5_MADDENING_ORCHESTRA_01"] = "Addle",
             ["P5_FORSAKEN_BONDS_02"] = "Addle",
         };

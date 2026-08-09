@@ -64,7 +64,7 @@ public static partial class DmuMitigationData
             ["P4_DEATH_BOLT_WAVE_01"] = M(mt: "Party Mit", sch: "-> Sacred Soil", sge: "-> Kerachole"),
             ["P4_ULTIMA_UPSURGE_01"] = M(mt: "Reprisal", whm: "Plenary Indulgence", ast: "Collective Unconscious", sch: "Sacred Soil", sge: "Kerachole", d1: "Feint", d4: "Addle"),
             ["P4_DEATH_BOLT_WAVE_02"] = M(whm: "-> Plenary Indulgence", ast: "-> Collective Unconscious", sch: "-> Sacred Soil", sge: "-> Kerachole"),
-            ["P4_ULTIMA_UPSURGE_02"] = M(ot: "Reprisal", sch: "Sacred Soil", sge: "Kerachole"),
+            ["P5_ULTIMA_UPSURGE_01"] = M(ot: "Reprisal", sch: "Sacred Soil", sge: "Kerachole"),
             ["P5_ULTIMA_REPEATER_01"] = M(mt: "Reprisal", ot: "Party Mit (1)", whm: "Plenary Indulgence", ast: "Collective Unconscious", sch: "Spreadlo + Sacred Soil", sge: "Zoe Shields + Holos + Kerachole", d3: "Party Mit (1)"),
             ["P5_FELL_FORCES_01"] = M(mt: "-> Reprisal", whm: "-> Plenary Indulgence", ast: "-> Collective Unconscious", sch: "-> Sacred Soil", sge: "-> Holos + Kerachole"),
             ["P5_CHAOTIC_FLOOD_01"] = M(whm: "Temperance", ast: "Neutral Sect", sch: "Expedient", sge: "Panhaima / -> Holos"),

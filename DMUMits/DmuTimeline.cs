@@ -79,13 +79,13 @@ public static partial class DmuMitigationData
             [DmuMitigationSheet.Lpdu] = "LPDU",
         };
 
-    private static readonly IReadOnlyDictionary<DmuPhase, float> ActPhaseStartTimes = new Dictionary<DmuPhase, float>
+    private static readonly IReadOnlyDictionary<DmuPhase, float> ActNextPhaseStartElapsedTimes = new Dictionary<DmuPhase, float>
     {
-        [DmuPhase.P1] = 0.0f,
-        [DmuPhase.P2] = 207.6f,
-        [DmuPhase.P3] = 540.3f,
-        [DmuPhase.P4] = 995.0f,
-        [DmuPhase.P5] = 1255.6f,
+        [DmuPhase.P1] = 207.6f,
+        [DmuPhase.P2] = 332.7f,
+        [DmuPhase.P3] = 454.7f,
+        // Cactbot jumps directly to the P5 label when the successful P4 re-center resolves.
+        [DmuPhase.P4] = 119.8f,
     };
 
     public static IReadOnlyList<DmuTimelineEvent> GetEventsForPhase(DmuPhase phase)
@@ -111,14 +111,12 @@ public static partial class DmuMitigationData
     public static bool TryGetActNextPhaseStartElapsed(DmuPhase phase, out float phaseElapsed)
     {
         phaseElapsed = 0.0f;
-        if (GetNextPhase(phase) is not { } nextPhase ||
-            !ActPhaseStartTimes.TryGetValue(phase, out var currentPhaseStart) ||
-            !ActPhaseStartTimes.TryGetValue(nextPhase, out var nextPhaseStart))
+        if (GetNextPhase(phase) is null ||
+            !ActNextPhaseStartElapsedTimes.TryGetValue(phase, out phaseElapsed))
         {
             return false;
         }
 
-        phaseElapsed = nextPhaseStart - currentPhaseStart;
         return phaseElapsed >= 0.0f;
     }
 
