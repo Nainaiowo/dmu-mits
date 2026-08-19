@@ -7,9 +7,12 @@ namespace DMUMits;
 [Serializable]
 public sealed class Configuration : IPluginConfiguration
 {
-    public int Version { get; set; } = 1;
+    public int Version { get; set; } = 2;
 
+    // Retained for migrating configurations saved before the instance-only option.
     public bool ShowWindow { get; set; } = true;
+
+    public bool OnlyShowInInstance { get; set; }
 
     public bool LockHelperWindow { get; set; }
 

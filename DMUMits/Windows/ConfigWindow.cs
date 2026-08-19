@@ -64,11 +64,13 @@ public sealed class ConfigWindow : Window, IDisposable
 
         ImGui.Spacing();
         DrawSectionHeader("Helper", "Window behavior and preview controls.");
-        var showWindow = plugin.Configuration.ShowWindow;
-        if (ImGui.Checkbox("Show helper", ref showWindow))
+        var onlyShowInInstance = plugin.Configuration.OnlyShowInInstance;
+        if (ImGui.Checkbox("Only show in instance", ref onlyShowInInstance))
         {
-            plugin.SetShowWindow(showWindow);
+            plugin.SetOnlyShowInInstance(onlyShowInInstance);
         }
+
+        ImGui.TextDisabled("Hides the helper outside Dancing Mad (Ultimate) unless preview is enabled.");
 
         var lockHelper = plugin.LockAndClickThroughHelperWindow;
         if (ImGui.Checkbox("Lock and Clickthrough helper window", ref lockHelper))
@@ -81,7 +83,7 @@ public sealed class ConfigWindow : Window, IDisposable
             : "Move and resize the helper window, then lock it here.");
 
         var preview = plugin.Configuration.PreviewWhenInactive;
-        if (ImGui.Checkbox("Preview when inactive", ref preview))
+        if (ImGui.Checkbox("Preview helper", ref preview))
         {
             plugin.SetPreviewWhenInactive(preview);
         }

@@ -79,16 +79,19 @@ public sealed class Plugin : IDalamudPlugin
 
     public bool LockAndClickThroughHelperWindow => Configuration.LockHelperWindow || Configuration.ClickThroughHelperWindow;
 
+    private bool ShouldShowHelperWindow => ShouldShowHelperWindowInTerritory(ClientState.TerritoryType);
+
     public Plugin()
     {
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         EnsureSlotList();
+        MigrateConfiguration();
         NormalizeHelperWindowInteractionSettings();
         DmuMitigationData.SetMitigationSheet(Configuration.MitigationSheet);
 
         mainWindow = new MainWindow(this)
         {
-            IsOpen = Configuration.ShowWindow,
+            IsOpen = ShouldShowHelperWindow,
         };
         configWindow = new ConfigWindow(this);
 
@@ -107,6 +110,9 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
         PluginInterface.UiBuilder.OpenMainUi += ToggleConfigWindow;
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigWindow;
+        ClientState.Login += OnClientLogin;
+        ClientState.Logout += OnClientLogout;
+        ClientState.TerritoryChanged += OnTerritoryChanged;
         Framework.Update += OnFrameworkUpdate;
         DutyState.DutyStarted += OnDutyReset;
         DutyState.DutyWiped += OnDutyReset;
@@ -119,6 +125,9 @@ public sealed class Plugin : IDalamudPlugin
         DutyState.DutyWiped -= OnDutyReset;
         DutyState.DutyStarted -= OnDutyReset;
         Framework.Update -= OnFrameworkUpdate;
+        ClientState.TerritoryChanged -= OnTerritoryChanged;
+        ClientState.Logout -= OnClientLogout;
+        ClientState.Login -= OnClientLogin;
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigWindow;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleConfigWindow;
         PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
@@ -141,16 +150,17 @@ public sealed class Plugin : IDalamudPlugin
         configWindow.Toggle();
     }
 
-    public void SetShowWindow(bool enabled)
+    public void SetOnlyShowInInstance(bool enabled)
     {
-        Configuration.ShowWindow = enabled;
-        mainWindow.IsOpen = enabled;
+        Configuration.OnlyShowInInstance = enabled;
+        RefreshHelperWindowVisibility();
         SaveConfiguration();
     }
 
     public void SetPreviewWhenInactive(bool enabled)
     {
         Configuration.PreviewWhenInactive = enabled;
+        RefreshHelperWindowVisibility();
         SaveConfiguration();
     }
 
@@ -191,6 +201,23 @@ public sealed class Plugin : IDalamudPlugin
     {
         EnsureSlotList();
         Configuration.Save();
+    }
+
+    private void MigrateConfiguration()
+    {
+        if (Configuration.Version >= 2)
+        {
+            return;
+        }
+
+        if (!Configuration.ShowWindow)
+        {
+            Configuration.OnlyShowInInstance = true;
+            Configuration.PreviewWhenInactive = false;
+        }
+
+        Configuration.Version = 2;
+        SaveConfiguration();
     }
 
     private void NormalizeHelperWindowInteractionSettings()
@@ -530,6 +557,42 @@ public sealed class Plugin : IDalamudPlugin
 
         lastSyncPollAtUtc = now;
         RefreshPhaseState(now);
+    }
+
+    private void OnClientLogin()
+    {
+        RefreshHelperWindowVisibility();
+    }
+
+    private void OnClientLogout(int type, int code)
+    {
+        mainWindow.IsOpen = false;
+        ResetPhaseState();
+        wasInCombat = false;
+    }
+
+    private void OnTerritoryChanged(uint territory)
+    {
+        if (territory != DmuMitigationData.DmuTerritoryId)
+        {
+            ResetPhaseState();
+            wasInCombat = false;
+        }
+
+        mainWindow.IsOpen = ShouldShowHelperWindowInTerritory(territory);
+    }
+
+    private void RefreshHelperWindowVisibility()
+    {
+        mainWindow.IsOpen = ShouldShowHelperWindow;
+    }
+
+    private bool ShouldShowHelperWindowInTerritory(uint territory)
+    {
+        return ClientState.IsLoggedIn &&
+            (Configuration.PreviewWhenInactive ||
+                !Configuration.OnlyShowInInstance ||
+                territory == DmuMitigationData.DmuTerritoryId);
     }
 
     private void RefreshParty(bool force = false)
