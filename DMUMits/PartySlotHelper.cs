@@ -226,7 +226,9 @@ public static class PartySlotHelper
         return OrderedSlots;
     }
 
-    public static bool IsTank(PartyMemberInfo member) => TankJobs.Contains(member.ClassJobId);
+    public static bool IsTank(PartyMemberInfo member) => IsTankJob(member.ClassJobId);
+
+    public static bool IsTankJob(uint classJobId) => TankJobs.Contains(classJobId);
 
     public static bool IsHealer(PartyMemberInfo member) => HealerJobs.Contains(member.ClassJobId);
 

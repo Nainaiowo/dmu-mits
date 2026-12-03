@@ -63,6 +63,8 @@ public sealed class Plugin : IDalamudPlugin
     private DateTime? pendingP3StartAtUtc;
     private bool sawLateP2Wings;
     private bool wasInCombat;
+    private bool pendingIkuyaPlusTankReminder;
+    private bool showedIkuyaPlusTankReminderInDmu;
 
     public Configuration Configuration { get; }
 
@@ -75,6 +77,8 @@ public sealed class Plugin : IDalamudPlugin
     public bool IsInDmu => ClientState.TerritoryType == DmuMitigationData.DmuTerritoryId;
 
     public bool IsInCombat => Condition[ConditionFlag.InCombat];
+
+    public bool IsLocalPlayerTank => PartySlotHelper.IsTankJob(ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0);
 
     public bool IsPreviewActive => CurrentPhaseState is null && Configuration.PreviewWhenInactive;
 
@@ -89,6 +93,7 @@ public sealed class Plugin : IDalamudPlugin
         MigrateConfiguration();
         NormalizeHelperWindowInteractionSettings();
         DmuMitigationData.SetMitigationSheet(Configuration.MitigationSheet);
+        pendingIkuyaPlusTankReminder = IsInDmu && Configuration.MitigationSheet == DmuMitigationSheet.IkuyaPlus;
 
         mainWindow = new MainWindow(this)
         {
@@ -191,11 +196,23 @@ public sealed class Plugin : IDalamudPlugin
 
     public void SetMitigationSheet(DmuMitigationSheet sheet)
     {
+        var previousSheet = Configuration.MitigationSheet;
         Configuration.MitigationSheet = Enum.IsDefined(sheet)
             ? sheet
             : DmuMitigationSheet.IkuyaMitty;
         DmuMitigationData.SetMitigationSheet(Configuration.MitigationSheet);
         SaveConfiguration();
+        if (IsInDmu && previousSheet != DmuMitigationSheet.IkuyaPlus &&
+            Configuration.MitigationSheet == DmuMitigationSheet.IkuyaPlus)
+        {
+            showedIkuyaPlusTankReminderInDmu = false;
+            pendingIkuyaPlusTankReminder = true;
+            TryPrintIkuyaPlusTankReminder();
+        }
+        else if (Configuration.MitigationSheet != DmuMitigationSheet.IkuyaPlus)
+        {
+            pendingIkuyaPlusTankReminder = false;
+        }
     }
 
     public void SetIkuyaPlusP3Plan(IkuyaPlusP3Plan plan)
@@ -614,6 +631,17 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
+        SetLocalTankRole(tankSlot, bossRole);
+    }
+
+    public void SetLocalTankRole(PartySlot tankSlot, TankBossRole bossRole)
+    {
+        if (tankSlot is not (PartySlot.MT or PartySlot.OT) ||
+            bossRole is not (TankBossRole.Chaos or TankBossRole.Exdeath))
+        {
+            return;
+        }
+
         RefreshParty(force: true);
         var localContentId = PlayerState.ContentId;
         var localEntityId = ObjectTable.LocalPlayer?.EntityId ?? 0;
@@ -710,6 +738,10 @@ public sealed class Plugin : IDalamudPlugin
     {
         var now = DateTime.UtcNow;
         RefreshParty(now);
+        if (pendingIkuyaPlusTankReminder)
+        {
+            TryPrintIkuyaPlusTankReminder();
+        }
         if (now - lastSyncPollAtUtc < TimelineSyncPollInterval)
         {
             return;
@@ -722,10 +754,13 @@ public sealed class Plugin : IDalamudPlugin
     private void OnClientLogin()
     {
         RefreshHelperWindowVisibility();
+        pendingIkuyaPlusTankReminder = IsInDmu && Configuration.MitigationSheet == DmuMitigationSheet.IkuyaPlus;
     }
 
     private void OnClientLogout(int type, int code)
     {
+        pendingIkuyaPlusTankReminder = false;
+        showedIkuyaPlusTankReminderInDmu = false;
         mainWindow.IsOpen = false;
         ResetPhaseState();
         wasInCombat = false;
@@ -735,11 +770,55 @@ public sealed class Plugin : IDalamudPlugin
     {
         if (territory != DmuMitigationData.DmuTerritoryId)
         {
+            showedIkuyaPlusTankReminderInDmu = false;
+        }
+        pendingIkuyaPlusTankReminder = territory == DmuMitigationData.DmuTerritoryId &&
+            Configuration.MitigationSheet == DmuMitigationSheet.IkuyaPlus &&
+            !showedIkuyaPlusTankReminderInDmu;
+        if (territory != DmuMitigationData.DmuTerritoryId)
+        {
             ResetPhaseState();
             wasInCombat = false;
         }
 
         mainWindow.IsOpen = ShouldShowHelperWindowInTerritory(territory);
+    }
+
+    private void TryPrintIkuyaPlusTankReminder()
+    {
+        if (showedIkuyaPlusTankReminderInDmu)
+        {
+            pendingIkuyaPlusTankReminder = false;
+            return;
+        }
+
+        if (!IsInDmu || Configuration.MitigationSheet != DmuMitigationSheet.IkuyaPlus)
+        {
+            pendingIkuyaPlusTankReminder = false;
+            return;
+        }
+
+        var localPlayer = ObjectTable.LocalPlayer;
+        if (localPlayer is null || !ClientState.IsLoggedIn)
+        {
+            return;
+        }
+
+        var classJobId = localPlayer.ClassJob.RowId;
+        if (classJobId == 0)
+        {
+            return;
+        }
+
+        pendingIkuyaPlusTankReminder = false;
+        if (!PartySlotHelper.IsTankJob(classJobId))
+        {
+            return;
+        }
+
+        showedIkuyaPlusTankReminderInDmu = true;
+        ChatGui.Print("DMU Mits warning: Ikuya+ tank calls depend on your P3 Exdeath centre/wall strategy. Confirm it in /dmit settings.");
+        ChatGui.Print("DMU Mits: set your MT/OT and Chaos/Exdeath assignment with /dmit mt chaos, /dmit mt exdeath, /dmit ot chaos, or /dmit ot exdeath. You can also set both in /dmit settings.");
     }
 
     private void RefreshHelperWindowVisibility()

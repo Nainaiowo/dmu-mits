@@ -18,6 +18,8 @@ public sealed class ConfigWindow : Window, IDisposable
     private static readonly Vector4 PlaceholderBorderColor = new(1.0f, 1.0f, 1.0f, 0.22f);
     private static readonly Vector4 PlaceholderTextColor = new(0.70f, 0.74f, 0.78f, 1.0f);
     private PartySlot? draggingSlot;
+    private int selectedTankSlot;
+    private int selectedTankBoss;
 
     public ConfigWindow(Plugin plugin) : base("DMU Mits Settings###DMUMitsConfig")
     {
@@ -140,7 +142,8 @@ public sealed class ConfigWindow : Window, IDisposable
             ImGui.Spacing();
             var localSlot = plugin.LocalSlot;
             var bossRole = plugin.GetLocalTankBossRole();
-            if (localSlot is PartySlot.MT or PartySlot.OT && bossRole != TankBossRole.Unassigned)
+            if (plugin.IsLocalPlayerTank && localSlot is PartySlot.MT or PartySlot.OT &&
+                bossRole != TankBossRole.Unassigned)
             {
                 ImGui.TextColored(AccentColor, $"Tank personal plan: {localSlot} / {bossRole}.");
                 if (plugin.Configuration.MitigationSheet == DmuMitigationSheet.IkuyaPlus)
@@ -154,10 +157,46 @@ public sealed class ConfigWindow : Window, IDisposable
                     }
                 }
             }
-            else
+            else if (plugin.IsLocalPlayerTank)
             {
-                ImGui.TextDisabled("Tank personal calls: use /dmit mt chaos, /dmit ot exdeath, etc. in a party.");
+                ImGui.TextColored(WarningColor, "Tank personal calls need your MT/OT and Chaos/Exdeath assignment.");
             }
+
+            if (plugin.IsLocalPlayerTank)
+            {
+                DrawLocalTankRoleSettings(localSlot, bossRole);
+            }
+        }
+    }
+
+    private void DrawLocalTankRoleSettings(PartySlot? localSlot, TankBossRole bossRole)
+    {
+        ImGui.Spacing();
+        ImGui.TextUnformatted("Your tank assignment");
+        ImGui.TextWrapped("Also available in chat: /dmit mt chaos, /dmit ot exdeath, etc.");
+
+        if (selectedTankSlot == 0 && localSlot is PartySlot.MT or PartySlot.OT)
+        {
+            selectedTankSlot = localSlot == PartySlot.MT ? 1 : 2;
+        }
+        if (selectedTankBoss == 0 && bossRole != TankBossRole.Unassigned)
+        {
+            selectedTankBoss = bossRole == TankBossRole.Chaos ? 1 : 2;
+        }
+
+        ImGui.TextUnformatted("MT / OT");
+        ImGui.SetNextItemWidth(-1.0f);
+        ImGui.Combo("##LocalTankSlot", ref selectedTankSlot,
+            ["Select tank slot", "MT", "OT"], 3);
+        ImGui.TextUnformatted("P3 boss");
+        ImGui.SetNextItemWidth(-1.0f);
+        ImGui.Combo("##LocalTankBoss", ref selectedTankBoss,
+            ["Select P3 boss", "Chaos", "Exdeath"], 3);
+        if (selectedTankSlot > 0 && selectedTankBoss > 0 && ImGui.Button("Save tank assignment"))
+        {
+            plugin.SetLocalTankRole(
+                selectedTankSlot == 1 ? PartySlot.MT : PartySlot.OT,
+                selectedTankBoss == 1 ? TankBossRole.Chaos : TankBossRole.Exdeath);
         }
     }
 
