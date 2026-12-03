@@ -32,6 +32,10 @@ public sealed class Configuration : IPluginConfiguration
 
     public DmuMitigationSheet MitigationSheet { get; set; } = DmuMitigationSheet.IkuyaMitty;
 
+    public TankBossRole P3TankBossRole { get; set; } = TankBossRole.Unassigned;
+    public string P3TankPairKey { get; set; } = string.Empty;
+    public IkuyaPlusP3Plan IkuyaPlusP3Plan { get; set; } = IkuyaPlusP3Plan.ExdeathCentre;
+
     public void Save()
     {
         Plugin.PluginInterface.SavePluginConfig(this);

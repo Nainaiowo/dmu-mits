@@ -49,6 +49,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
     [PluginService] internal static ITextureProvider TextureProvider { get; private set; } = null!;
     [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
+    [PluginService] internal static IChatGui ChatGui { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
 
     private readonly WindowSystem windowSystem = new("DMUMits");
@@ -100,11 +101,11 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(MainCommandName, new CommandInfo(OnMainCommand)
         {
-            HelpMessage = "Open DMU Mits settings.",
+            HelpMessage = "Open settings or set your tank role: /dmumits mt chaos (also /dmit).",
         });
         CommandManager.AddHandler(ShortCommandName, new CommandInfo(OnMainCommand)
         {
-            HelpMessage = "Open DMU Mits settings.",
+            HelpMessage = "Open settings or set your tank role: /dmit mt chaos.",
         });
 
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
@@ -194,6 +195,14 @@ public sealed class Plugin : IDalamudPlugin
             ? sheet
             : DmuMitigationSheet.IkuyaMitty;
         DmuMitigationData.SetMitigationSheet(Configuration.MitigationSheet);
+        SaveConfiguration();
+    }
+
+    public void SetIkuyaPlusP3Plan(IkuyaPlusP3Plan plan)
+    {
+        Configuration.IkuyaPlusP3Plan = Enum.IsDefined(plan)
+            ? plan
+            : IkuyaPlusP3Plan.ExdeathCentre;
         SaveConfiguration();
     }
 
@@ -305,6 +314,53 @@ public sealed class Plugin : IDalamudPlugin
         return slot == LocalSlot
             ? ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0
             : 0;
+    }
+
+    public string GetMitigationDisplayText(DmuTimelineEvent entry, PartySlot slot)
+    {
+        var localJob = GetClassJobIdForSlot(slot);
+        var baseText = DmuMitigationData.GetMitigationDisplayText(entry, slot, localJob);
+        if (slot != LocalSlot || slot is not (PartySlot.MT or PartySlot.OT))
+        {
+            return baseText;
+        }
+
+        var otherSlot = slot == PartySlot.MT ? PartySlot.OT : PartySlot.MT;
+        var otherJob = GetClassJobIdForSlot(otherSlot);
+        var bossRole = GetLocalTankBossRole();
+        var plusPairKnown = Configuration.MitigationSheet == DmuMitigationSheet.IkuyaPlus &&
+            bossRole != TankBossRole.Unassigned &&
+            TankPersonalMitigationData.GetPairKey(localJob, otherJob).Length > 0;
+        var personal = TankPersonalMitigationData.GetPersonalText(
+            Configuration.MitigationSheet,
+            entry,
+            slot,
+            localJob,
+            otherJob,
+            bossRole,
+            Configuration.IkuyaPlusP3Plan);
+        if (plusPairKnown &&
+            baseText.StartsWith("Invuln", StringComparison.OrdinalIgnoreCase))
+        {
+            // These main-sheet placeholders are assigned by tank composition,
+            // not by MT/OT. The personal table owns the invulnerability call.
+            baseText = string.Empty;
+        }
+
+        if (string.IsNullOrWhiteSpace(personal))
+        {
+            return baseText;
+        }
+
+        if (string.IsNullOrWhiteSpace(baseText) ||
+            baseText.Contains("See Tank-specific sheet", StringComparison.OrdinalIgnoreCase))
+        {
+            return personal;
+        }
+
+        return string.Equals(baseText, personal, StringComparison.OrdinalIgnoreCase)
+            ? baseText
+            : $"{baseText} | Personal: {personal}";
     }
 
     public IReadOnlyList<UpcomingMitigationEvent> GetUpcomingEvents(DateTime now)
@@ -492,7 +548,7 @@ public sealed class Plugin : IDalamudPlugin
             return "No upcoming mit";
         }
 
-        var text = DmuMitigationData.GetMitigationDisplayText(highlighted.Event, slot.Value, GetClassJobIdForSlot(slot.Value));
+        var text = GetMitigationDisplayText(highlighted.Event, slot.Value);
         return text;
     }
 
@@ -530,12 +586,116 @@ public sealed class Plugin : IDalamudPlugin
     private bool HasVisibleMitigationForSlot(DmuTimelineEvent entry, PartySlot slot)
     {
         return !string.IsNullOrWhiteSpace(
-            DmuMitigationData.GetMitigationDisplayText(entry, slot, GetClassJobIdForSlot(slot)));
+            GetMitigationDisplayText(entry, slot));
     }
 
     private void OnMainCommand(string command, string args)
     {
-        ToggleConfigWindow();
+        var parts = args.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0)
+        {
+            ToggleConfigWindow();
+            return;
+        }
+
+        if (parts.Length == 1 && parts[0].Equals("clear", StringComparison.OrdinalIgnoreCase))
+        {
+            Configuration.P3TankBossRole = TankBossRole.Unassigned;
+            Configuration.P3TankPairKey = string.Empty;
+            SaveConfiguration();
+            ChatGui.Print("DMU Mits: P3 boss assignment cleared. MT/OT slot unchanged.");
+            return;
+        }
+
+        if (parts.Length != 2 || !TryParseTankSlot(parts[0], out var tankSlot) ||
+            !TryParseTankBossRole(parts[1], out var bossRole))
+        {
+            ChatGui.Print("DMU Mits: use /dmit mt chaos, /dmit mt exdeath, /dmit ot chaos, /dmit ot exdeath, or /dmit clear.");
+            return;
+        }
+
+        RefreshParty(force: true);
+        var localContentId = PlayerState.ContentId;
+        var localEntityId = ObjectTable.LocalPlayer?.EntityId ?? 0;
+        var localMember = CurrentParty.FirstOrDefault(member =>
+            (localContentId != 0 && member.ContentId == localContentId) ||
+            (localEntityId != 0 && member.EntityId == localEntityId));
+        if (localMember is null || !PartySlotHelper.IsTank(localMember))
+        {
+            ChatGui.Print("DMU Mits: log in as a tank before setting a tank role.");
+            return;
+        }
+
+        var previousAssignment = Configuration.PartySlots.FirstOrDefault(assignment =>
+            PartySlotHelper.AssignmentMatchesMember(assignment, localMember));
+        if ((previousAssignment?.Slot is PartySlot.MT or PartySlot.OT) && previousAssignment.Slot != tankSlot)
+        {
+            SwapSlots(previousAssignment.Slot, tankSlot);
+        }
+        else
+        {
+            AssignSlot(tankSlot, localMember);
+        }
+
+        RefreshParty(force: true);
+        var pairKey = GetCurrentTankPairKey();
+        if (string.IsNullOrEmpty(pairKey))
+        {
+            ChatGui.Print("DMU Mits: your MT/OT slot is set. Assign the other tank in settings, then repeat this command for personal mits.");
+            return;
+        }
+
+        Configuration.P3TankBossRole = bossRole;
+        Configuration.P3TankPairKey = pairKey;
+        SaveConfiguration();
+        ChatGui.Print($"DMU Mits: {tankSlot} / {bossRole} set for this tank pair.");
+        if (Configuration.MitigationSheet == DmuMitigationSheet.IkuyaPlus)
+        {
+            var otherSlot = tankSlot == PartySlot.MT ? PartySlot.OT : PartySlot.MT;
+            if (!TankPersonalMitigationData.IsIkuyaPlusP3PlanAvailable(
+                localMember.ClassJobId,
+                GetClassJobIdForSlot(otherSlot),
+                bossRole,
+                Configuration.IkuyaPlusP3Plan))
+            {
+                ChatGui.Print("DMU Mits: this tank pair and boss assignment has no matching Ikuya+ P3 personal plan. Raid mitigation calls remain visible.");
+            }
+        }
+    }
+
+    private static bool TryParseTankSlot(string value, out PartySlot slot)
+    {
+        slot = value.Equals("mt", StringComparison.OrdinalIgnoreCase) ? PartySlot.MT : PartySlot.OT;
+        return value.Equals("mt", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("ot", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool TryParseTankBossRole(string value, out TankBossRole role)
+    {
+        role = value.Equals("chaos", StringComparison.OrdinalIgnoreCase)
+            ? TankBossRole.Chaos
+            : TankBossRole.Exdeath;
+        return value.Equals("chaos", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("exdeath", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private string GetCurrentTankPairKey()
+    {
+        var tanks = Configuration.PartySlots
+            .Where(assignment => (assignment.Slot is PartySlot.MT or PartySlot.OT) &&
+                !string.IsNullOrWhiteSpace(assignment.MemberKey) && assignment.ClassJobId > 0)
+            .OrderBy(assignment => assignment.MemberKey, StringComparer.Ordinal)
+            .Select(assignment => $"{assignment.MemberKey}:{assignment.ClassJobId}")
+            .ToArray();
+        return tanks.Length == 2 ? string.Join("|", tanks) : string.Empty;
+    }
+
+    public TankBossRole GetLocalTankBossRole()
+    {
+        var pairKey = GetCurrentTankPairKey();
+        return pairKey.Length > 0 && pairKey == Configuration.P3TankPairKey
+            ? Configuration.P3TankBossRole
+            : TankBossRole.Unassigned;
     }
 
     private void OnDutyReset(IDutyStateEventArgs args)

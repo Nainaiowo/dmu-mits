@@ -15,8 +15,22 @@ public enum DmuPhase
 
 public enum DmuMitigationSheet
 {
-    IkuyaMitty,
-    Lpdu,
+    IkuyaMitty = 0,
+    Lpdu = 1,
+    IkuyaPlus = 2,
+}
+
+public enum TankBossRole
+{
+    Unassigned = 0,
+    Chaos = 1,
+    Exdeath = 2,
+}
+
+public enum IkuyaPlusP3Plan
+{
+    ExdeathCentre = 0,
+    ExdeathWall = 1,
 }
 
 public enum PartySlot

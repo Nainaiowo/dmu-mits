@@ -4,7 +4,7 @@
   "InternalName": "DMUMits",
   "Punchline": "DMU mitigation timeline helper.",
   "Description": "Shows upcoming dmu mitigation based on fight timeline",
-  "Changelog": "Added controls to only show the helper in DMU and preview it outside the instance.",
+  "Changelog": "Added Ikuya+ mitigation plan and tank personal mitigations for Ikuya/Ikuya+. Use /dmit mt|ot chaos|exdeath to set your tank role. Ikuya+ P3 centre/wall choice is saved in settings.",
   "RepoUrl": "https://github.com/Nainaiowo/dmu-mits",
   "ApplicableVersion": "any",
   "Tags": [

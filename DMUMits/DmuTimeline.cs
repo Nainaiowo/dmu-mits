@@ -77,6 +77,7 @@ public static partial class DmuMitigationData
         {
             [DmuMitigationSheet.IkuyaMitty] = "Ikuya Mitty",
             [DmuMitigationSheet.Lpdu] = "LPDU",
+            [DmuMitigationSheet.IkuyaPlus] = "Ikuya+",
         };
 
     private static readonly IReadOnlyDictionary<DmuPhase, float> ActNextPhaseStartElapsedTimes = new Dictionary<DmuPhase, float>
@@ -180,7 +181,10 @@ public static partial class DmuMitigationData
 
     public static string GetMitigationDisplayText(DmuTimelineEvent entry, PartySlot slot, uint classJobId)
     {
-        var text = FormatMitigationText(entry.Phase, GetMitigationTextForDisplay(entry, slot, classJobId));
+        var sourceText = GetMitigationTextForDisplay(entry, slot, classJobId);
+        var text = ActiveMitigationSheet == DmuMitigationSheet.IkuyaPlus
+            ? sourceText
+            : FormatMitigationText(entry.Phase, sourceText);
         return classJobId == 0 ? text : MitigationTextResolver.ResolveForJob(text, classJobId);
     }
 
@@ -197,6 +201,13 @@ public static partial class DmuMitigationData
 
     public static IReadOnlyDictionary<PartySlot, string> GetMitigations(DmuTimelineEvent entry)
     {
+        if (ActiveMitigationSheet == DmuMitigationSheet.IkuyaPlus)
+        {
+            return TryGetIkuyaPlusSheetMitigationOverride(entry.Id, out var ikuyaPlusMitigations)
+                ? ikuyaPlusMitigations
+                : EmptyMitigations;
+        }
+
         if (ActiveMitigationSheet == DmuMitigationSheet.Lpdu)
         {
             return TryGetLpduSheetMitigationOverride(entry.Id, out var lpduMitigations)
@@ -223,6 +234,7 @@ public static partial class DmuMitigationData
     {
         return sheet switch
         {
+            DmuMitigationSheet.IkuyaPlus => IkuyaPlusSheetMitigationOverrideCount,
             DmuMitigationSheet.Lpdu => LpduSheetMitigationOverrideCount,
             _ => IkuyaSheetMitigationOverrideCount,
         };
@@ -235,6 +247,13 @@ public static partial class DmuMitigationData
 
     public static IReadOnlyList<MitigationNote> GetMitigationNotes(DmuTimelineEvent entry, PartySlot slot, uint classJobId)
     {
+        // The public Ikuya+ export contains markers but not their note bodies.
+        // Do not show the older Ikuya note text for these different markers.
+        if (ActiveMitigationSheet == DmuMitigationSheet.IkuyaPlus)
+        {
+            return [];
+        }
+
         var text = GetMitigationTextForDisplay(entry, slot, classJobId);
         if (string.IsNullOrWhiteSpace(text))
         {

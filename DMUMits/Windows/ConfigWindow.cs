@@ -116,6 +116,49 @@ public sealed class ConfigWindow : Window, IDisposable
 
         ImGui.Spacing();
         DrawMitigationPlanDropdown("Active plan");
+        if (plugin.Configuration.MitigationSheet == DmuMitigationSheet.IkuyaPlus)
+        {
+            ImGui.Spacing();
+            ImGui.TextUnformatted("P3 tank plan");
+            var plans = Enum.GetValues<IkuyaPlusP3Plan>();
+            var labels = new[] { "Exdeath centre", "Exdeath wall" };
+            var index = Array.IndexOf(plans, plugin.Configuration.IkuyaPlusP3Plan);
+            if (index < 0) index = 0;
+            ImGui.SetNextItemWidth(-1.0f);
+            if (ImGui.Combo("##IkuyaPlusP3Plan", ref index, labels, labels.Length))
+            {
+                plugin.SetIkuyaPlusP3Plan(plans[index]);
+            }
+            if (plugin.Configuration.IkuyaPlusP3Plan == IkuyaPlusP3Plan.ExdeathWall)
+            {
+                ImGui.TextColored(WarningColor, "The sheet only supplies consistent wall-plan calls for PLD/DRK.");
+            }
+        }
+
+        if (plugin.Configuration.MitigationSheet is DmuMitigationSheet.IkuyaMitty or DmuMitigationSheet.IkuyaPlus)
+        {
+            ImGui.Spacing();
+            var localSlot = plugin.LocalSlot;
+            var bossRole = plugin.GetLocalTankBossRole();
+            if (localSlot is PartySlot.MT or PartySlot.OT && bossRole != TankBossRole.Unassigned)
+            {
+                ImGui.TextColored(AccentColor, $"Tank personal plan: {localSlot} / {bossRole}.");
+                if (plugin.Configuration.MitigationSheet == DmuMitigationSheet.IkuyaPlus)
+                {
+                    var localJob = plugin.GetClassJobIdForSlot(localSlot.Value);
+                    var otherJob = plugin.GetClassJobIdForSlot(localSlot == PartySlot.MT ? PartySlot.OT : PartySlot.MT);
+                    if (!TankPersonalMitigationData.IsIkuyaPlusP3PlanAvailable(
+                        localJob, otherJob, bossRole, plugin.Configuration.IkuyaPlusP3Plan))
+                    {
+                        ImGui.TextColored(WarningColor, "This pair/Chaos assignment has no matching P3 personal plan in the source sheet.");
+                    }
+                }
+            }
+            else
+            {
+                ImGui.TextDisabled("Tank personal calls: use /dmit mt chaos, /dmit ot exdeath, etc. in a party.");
+            }
+        }
     }
 
     private void DrawMitigationPlanDropdown(string label)
@@ -150,9 +193,31 @@ public sealed class ConfigWindow : Window, IDisposable
             ImGui.TextWrapped("LPDU uses its own phase sheets. Rows with different names, such as Hyperdrive and later P3 Thunder sets, are mapped explicitly.");
             ImGui.TextColored(WarningColor, "Fake-melee extras are shown when D2 is assigned to a caster or physical ranged job.");
         }
+        else if (selectedSheet == DmuMitigationSheet.IkuyaPlus)
+        {
+            ImGui.TextWrapped("Ikuya+ uses the Improved Ikuya Mit phase sheets on the same ACT timeline. Superscript note markers are preserved; their note text is not included in the public export.");
+        }
         else
         {
             ImGui.TextWrapped("The original built-in Ikuya Mitty sheet remains available as the default source.");
+        }
+
+        if ((selectedSheet is DmuMitigationSheet.IkuyaMitty or DmuMitigationSheet.IkuyaPlus) &&
+            (plugin.LocalSlot is PartySlot.MT or PartySlot.OT) &&
+            ImGui.CollapsingHeader("Personal tank notes"))
+        {
+            var localSlot = plugin.LocalSlot!.Value;
+            var localJob = plugin.GetClassJobIdForSlot(localSlot);
+            var otherJob = plugin.GetClassJobIdForSlot(localSlot == PartySlot.MT ? PartySlot.OT : PartySlot.MT);
+            foreach (var phase in new[] { DmuPhase.P1, DmuPhase.P2, DmuPhase.P3, DmuPhase.P4, DmuPhase.P5 })
+            {
+                var note = TankPersonalMitigationData.GetPlanNotes(
+                    selectedSheet, phase, localJob, otherJob, plugin.Configuration.IkuyaPlusP3Plan);
+                if (string.IsNullOrWhiteSpace(note)) continue;
+                ImGui.Separator();
+                ImGui.TextColored(AccentColor, phase.ToString());
+                ImGui.TextWrapped(note);
+            }
         }
     }
 
@@ -381,10 +446,15 @@ public sealed class ConfigWindow : Window, IDisposable
                 var mitigations = DmuMitigationData.GetMitigations(entry);
                 var localMitigation = localSlot is null
                     ? string.Empty
-                    : DmuMitigationData.GetMitigationDisplayText(entry, localSlot.Value, localClassJobId);
-                var mitSlots = mitigations.Count == 0
-                    ? string.Empty
-                    : string.Join(", ", mitigations.Keys.Select(slot => slot.ToString()));
+                    : plugin.GetMitigationDisplayText(entry, localSlot.Value);
+                var shownSlots = mitigations.Keys.ToList();
+                if (localSlot is { } assignedSlot &&
+                    !string.IsNullOrWhiteSpace(localMitigation) &&
+                    !shownSlots.Contains(assignedSlot))
+                {
+                    shownSlots.Add(assignedSlot);
+                }
+                var mitSlots = string.Join(", ", shownSlots.Select(slot => slot.ToString()));
                 var syncIds = entry.SyncActionIds.Count == 0
                     ? string.Empty
                     : string.Join(", ", entry.SyncActionIds.Select(id => $"0x{id:X}"));

@@ -185,7 +185,7 @@ public sealed class MainWindow : Window, IDisposable
         float width,
         out MitigationCooldownWarning? warning)
     {
-        var mitigationText = DmuMitigationData.GetMitigationDisplayText(entry.Event, slot, classJobId);
+        var mitigationText = plugin.GetMitigationDisplayText(entry.Event, slot);
         warning = CooldownTracker.GetWarning(mitigationText, entry.SecondsRemaining);
         if (string.IsNullOrWhiteSpace(mitigationText))
         {
@@ -256,7 +256,7 @@ public sealed class MainWindow : Window, IDisposable
         uint classJobId,
         MitigationCooldownWarning? warning)
     {
-        var mitigationText = DmuMitigationData.GetMitigationDisplayText(entry.Event, slot, classJobId);
+        var mitigationText = plugin.GetMitigationDisplayText(entry.Event, slot);
         var notes = DmuMitigationData.GetMitigationNotes(entry.Event, slot, classJobId);
         if (string.IsNullOrWhiteSpace(mitigationText) &&
             notes.Count == 0 &&
